@@ -40,8 +40,8 @@ export class RangeDecoder {
     this.code = 0;
     this.range = -1; // 0xFFFFFFFF as signed int
 
-    // First byte is ignored (should be 0)
-    this.pos++;
+    // The first byte of every range coder stream is zero
+    if (this.getByte(this.pos++) !== 0) throw new Error('LZMA: invalid range coder start byte');
 
     // Read 4 bytes into code
     for (let i = 0; i < 4; i++) {
@@ -54,6 +54,13 @@ export class RangeDecoder {
    */
   getPosition(): number {
     return this.pos;
+  }
+
+  /**
+   * True when the stream ended cleanly at `endOffset`: every byte consumed and the code value fully drained
+   */
+  isFinishedAt(endOffset: number): boolean {
+    return this.pos === endOffset && (this.code | 0) === 0;
   }
 
   /**

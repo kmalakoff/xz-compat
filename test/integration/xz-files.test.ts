@@ -9,7 +9,7 @@ import assert from 'assert';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { decodeXZ } from 'xz-compat';
+import { createXZDecoder, decodeXZ } from 'xz-compat';
 import { describeBothDecoderPaths } from '../lib/decoderPaths.ts';
 import { ensureXZTestData, getXZCacheDir } from '../lib/download.ts';
 
@@ -50,6 +50,63 @@ function expectDecodeError(data: Buffer, done: Mocha.Done, matcher?: RegExp | ((
       done(assertErr as Error);
     }
   });
+}
+
+// Every file xz rejects (`xz -t` exits 1)
+const REJECTED_FILES = [
+  'bad-0-backward_size.xz',
+  'bad-0-empty-truncated.xz',
+  'bad-0-footer_magic.xz',
+  'bad-0-header_magic.xz',
+  'bad-0-nonempty_index.xz',
+  'bad-0cat-alone.xz',
+  'bad-0cat-header_magic.xz',
+  'bad-0catpad-empty.xz',
+  'bad-0pad-empty.xz',
+  'bad-1-block_header-1.xz',
+  'bad-1-block_header-2.xz',
+  'bad-1-block_header-3.xz',
+  'bad-1-block_header-4.xz',
+  'bad-1-block_header-5.xz',
+  'bad-1-block_header-6.xz',
+  'bad-1-check-crc32-2.xz',
+  'bad-1-check-crc32.xz',
+  'bad-1-check-crc64.xz',
+  'bad-1-check-sha256.xz',
+  'bad-1-lzma2-1.xz',
+  'bad-1-lzma2-10.xz',
+  'bad-1-lzma2-11.xz',
+  'bad-1-lzma2-2.xz',
+  'bad-1-lzma2-3.xz',
+  'bad-1-lzma2-4.xz',
+  'bad-1-lzma2-5.xz',
+  'bad-1-lzma2-6.xz',
+  'bad-1-lzma2-7.xz',
+  'bad-1-lzma2-8.xz',
+  'bad-1-lzma2-9.xz',
+  'bad-1-stream_flags-1.xz',
+  'bad-1-stream_flags-2.xz',
+  'bad-1-stream_flags-3.xz',
+  'bad-1-vli-1.xz',
+  'bad-1-vli-2.xz',
+  'bad-2-compressed_data_padding.xz',
+  'bad-2-index-1.xz',
+  'bad-2-index-2.xz',
+  'bad-2-index-3.xz',
+  'bad-2-index-4.xz',
+  'bad-2-index-5.xz',
+  'bad-3-index-uncomp-overflow.xz',
+  'unsupported-block_header.xz',
+  'unsupported-filter_flags-2.xz',
+  'unsupported-filter_flags-3.xz',
+];
+
+function decodeStreaming(data: Buffer, callback: (err: Error | null) => void): void {
+  const decoder = createXZDecoder();
+  decoder.on('data', () => undefined);
+  decoder.on('error', (err: Error) => callback(err));
+  decoder.on('end', () => callback(null));
+  decoder.end(data);
 }
 
 describeBothDecoderPaths('XZ decoder - official test files', () => {
@@ -241,6 +298,28 @@ describeBothDecoderPaths('XZ decoder - official test files', () => {
     it('bad-1-lzma2-6.xz - reserved control byte 0x03', (done) => {
       const data = fs.readFileSync(path.join(TEST_FILES_DIR, 'bad-1-lzma2-6.xz'));
       expectDecodeError(data, done);
+    });
+  });
+
+  describe('Every file xz rejects', () => {
+    for (let i = 0; i < REJECTED_FILES.length; i++) {
+      const name = REJECTED_FILES[i];
+      it(`${name} - decodeXZ fails`, (done) => {
+        expectDecodeError(fs.readFileSync(path.join(TEST_FILES_DIR, name)), done);
+      });
+      it(`${name} - createXZDecoder fails`, (done) => {
+        decodeStreaming(fs.readFileSync(path.join(TEST_FILES_DIR, name)), (err) => done(err ? undefined : new Error('Expected createXZDecoder to fail')));
+      });
+    }
+  });
+
+  describe('Unsupported check type', () => {
+    // xz decodes it without verifying the check and exits with a warning
+    it('unsupported-check.xz - decodes on both paths', (done) => {
+      const data = fs.readFileSync(path.join(TEST_FILES_DIR, 'unsupported-check.xz'));
+      decodeAndAssert(data, done, (result) => {
+        assert.ok(result.length > 0);
+      });
     });
   });
 

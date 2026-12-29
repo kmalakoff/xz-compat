@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.2 - 2026-12-29
+
+### Fixed
+
+- Corrupted xz data now fails with an error instead of decoding into wrong data when lzma-native is not used. The decoder verifies each block's CRC32, CRC64 or SHA-256 check, the CRC32 of the stream header, stream footer, block headers and index, and that the index's sizes match the decoded blocks, on both `decodeXZ` and `createXZDecoder`. It also rejects what `xz` rejects: stream padding that is not a multiple of four bytes, non-zero padding, a block header or index with a non-minimal or oversized integer, an LZMA2 chunk that needs properties it does not carry, and a range coder stream that does not start with a zero byte or end cleanly. Streams that use a check type `xz` does not support are decoded without verifying that check, as `xz` does.
+- `decodeXZ` with lzma-native also rejects malformed stream structure, such as bad stream padding, before decoding.
+- The pure-JS LZMA2 decoder no longer allocates the full dictionary size a block claims when the block's output is smaller, so small files decode with far less memory (an xz file made with the default preset claimed 8 MiB per block whatever its size).
+
 ## 1.3.1 - 2026-12-28
 
 ### Changed

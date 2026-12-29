@@ -32,12 +32,18 @@ export class Lzma2Decoder {
   private lzmaDecoder: LzmaDecoder;
   private dictionarySize: number;
 
-  constructor(properties: Buffer | Uint8Array, outputSink?: OutputSink) {
+  /**
+   * @param unpackSize - Total output size when known. No match can reach further back than the output produced so
+   *   far, so the window is never larger than this; a stream that claims a big dictionary but holds a few bytes
+   *   no longer allocates the claimed size.
+   */
+  constructor(properties: Buffer | Uint8Array, outputSink?: OutputSink, unpackSize?: number) {
     if (!properties || properties.length < 1) {
       throw new Error('LZMA2 requires properties byte');
     }
 
     this.dictionarySize = parseLzma2DictionarySize(properties[0]);
+    if (unpackSize && unpackSize > 0 && unpackSize < this.dictionarySize) this.dictionarySize = unpackSize;
     this.lzmaDecoder = new LzmaDecoder(outputSink);
     this.lzmaDecoder.setDictionarySize(this.dictionarySize);
   }
@@ -170,6 +176,8 @@ export class Lzma2Decoder {
     }
 
     let offset = 0;
+    // A dictionary reset requires the next LZMA chunk to carry new properties
+    let needProps = false;
 
     // Parse and decode LZMA2 chunks one at a time
     while (true) {
@@ -191,6 +199,12 @@ export class Lzma2Decoder {
       }
 
       const dataOffset = offset + chunk.headerSize;
+
+      if (chunk.dictReset) needProps = true;
+      if (chunk.type === 'lzma') {
+        if (chunk.newProps) needProps = false;
+        else if (needProps) throw new Error('LZMA2 chunk is missing properties');
+      }
 
       // Handle dictionary reset
       if (chunk.dictReset) {
@@ -233,11 +247,13 @@ export class Lzma2Decoder {
           // Zero-copy: decode directly into caller's buffer
           const bytesWritten = this.lzmaDecoder.decodeToBuffer(input, dataOffset, chunk.uncompSize, outputBuffer, outputPos, useSolid);
           outputPos += bytesWritten;
+          if (!this.lzmaDecoder.finishedAt(dataOffset + chunk.compSize)) throw new Error('LZMA2: corrupt compressed chunk');
         } else {
           // No pre-allocation: decode to new buffer and collect chunks
           const chunkData = readBytes(input, dataOffset, chunk.compSize);
           const decoded = this.lzmaDecoder.decode(chunkData, 0, chunk.uncompSize, useSolid);
           outputChunks.push(decoded);
+          if (!this.lzmaDecoder.finishedAt(chunk.compSize)) throw new Error('LZMA2: corrupt compressed chunk');
         }
 
         offset = dataOffset + chunk.compSize;
@@ -273,14 +289,14 @@ export function decodeLzma2(input: BufferLike, properties: Buffer | Uint8Array, 
       },
     };
 
-    const decoder = new Lzma2Decoder(properties, sink);
+    const decoder = new Lzma2Decoder(properties, sink, unpackSize);
     decoder.decodeWithSink(input);
 
     // Combine chunks at the end - use bufferConcat for safe combination
     return bufferConcat(chunks);
   }
 
-  const decoder = new Lzma2Decoder(properties, outputSink as OutputSink);
+  const decoder = new Lzma2Decoder(properties, outputSink as OutputSink, unpackSize);
   if (outputSink) {
     // Zero-copy mode: write to sink during decode
     return decoder.decodeWithSink(input);

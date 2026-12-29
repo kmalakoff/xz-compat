@@ -669,6 +669,13 @@ export class LzmaDecoder {
   }
 
   /**
+   * True when the last decode consumed exactly up to `endOffset` and left the range coder drained
+   */
+  finishedAt(endOffset: number): boolean {
+    return this.rangeDecoder.isFinishedAt(endOffset);
+  }
+
+  /**
    * Decode LZMA data
    * @param input - Compressed input buffer or BufferList
    * @param inputOffset - Offset into input buffer
