@@ -6,6 +6,7 @@
  */
 
 import assert from 'assert';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { decodeXZ } from 'xz-compat';
@@ -195,6 +196,22 @@ describe('XZ decoder - official test files', () => {
         assert.ok(result.length > 0);
       });
     });
+  });
+
+  describe('Good files - ARM64 BCJ', () => {
+    // SHA-256 of the output of `xz -dc` (issue #3)
+    const EXPECTED_SHA256 = '022bfaefea07d1647ac4ffdebd3a3e511202664207a3cd67f5af5b32e87ef524';
+    const names = ['good-1-arm64-lzma2-1.xz', 'good-1-arm64-lzma2-2.xz'];
+    for (let i = 0; i < names.length; i++) {
+      const name = names[i];
+      it(`${name} - decodes to the XZ Utils output`, (done) => {
+        const data = fs.readFileSync(path.join(TEST_FILES_DIR, name));
+        decodeAndAssert(data, done, (result) => {
+          assert.strictEqual(result.length, 8576);
+          assert.strictEqual(crypto.createHash('sha256').update(result).digest('hex'), EXPECTED_SHA256);
+        });
+      });
+    }
   });
 
   describe('Bad files - header errors', () => {

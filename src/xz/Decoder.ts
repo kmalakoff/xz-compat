@@ -230,11 +230,9 @@ function parseBlockHeader(
  */
 function parseIndex(
   input: BufferLike,
-  indexStart: number,
-  checkSize: number
+  indexStart: number
 ): Array<{
-  compressedPos: number;
-  compressedDataSize: number;
+  unpaddedSize: number;
   uncompressedSize: number;
 }> {
   // One-time binding for buffer access (avoids repeated Buffer.isBuffer checks)
@@ -272,12 +270,7 @@ function parseIndex(
   const recordCount = countResult.value;
   offset += countResult.bytesRead;
 
-  const records: Array<{
-    compressedPos: number;
-    unpaddedSize: number;
-    compressedDataSize: number;
-    uncompressedSize: number;
-  }> = [];
+  const records: Array<{ unpaddedSize: number; uncompressedSize: number }> = [];
 
   // Parse each record
   for (let i = 0; i < recordCount; i++) {
@@ -289,34 +282,96 @@ function parseIndex(
     const uncompressedResult = decodeMultibyteLocal(offset);
     offset += uncompressedResult.bytesRead;
 
-    records.push({
-      compressedPos: 0, // will be calculated
-      unpaddedSize: unpaddedResult.value,
-      compressedDataSize: 0, // will be calculated
-      uncompressedSize: uncompressedResult.value,
-    });
-  }
-
-  // Calculate actual positions by walking through blocks
-  let currentPos = 12; // After stream header
-  for (let i = 0; i < records.length; i++) {
-    const record = records[i];
-    // Record where this block's header starts
-    record.compressedPos = currentPos;
-
-    // Get block header size from the actual data
-    const headerSizeRaw = getByte(currentPos);
-    const headerSize = (headerSizeRaw + 1) * 4;
-
-    // Calculate compressed data size from unpadded size
-    record.compressedDataSize = record.unpaddedSize - headerSize - checkSize;
-
-    // Move to next block: unpaddedSize + padding to 4-byte boundary
-    const paddedSize = Math.ceil(record.unpaddedSize / 4) * 4;
-    currentPos += paddedSize;
+    records.push({ unpaddedSize: unpaddedResult.value, uncompressedSize: uncompressedResult.value });
   }
 
   return records;
+}
+
+// Check sizes by check type (from XZ specification)
+const CHECK_SIZES: { [key: number]: number } = {
+  0: 0, // None
+  1: 4, // CRC32
+  4: 8, // CRC64
+  10: 32, // SHA-256
+};
+
+interface BlockRecord {
+  compressedPos: number;
+  compressedDataSize: number;
+  uncompressedSize: number;
+  checkSize: number;
+}
+
+/**
+ * Locate every block of every concatenated stream (xz-file-format.txt section 2.1).
+ * Streams are walked from the end: each footer gives its index, whose records give
+ * the size of the blocks before it, which gives the start of that stream. Stream
+ * padding (null bytes, multiple of 4) may follow any stream.
+ * Works with both Buffer and BufferList. Blocks are returned in file order.
+ */
+function parseStreams(input: BufferLike): BlockRecord[] {
+  if (input.length < 12 || !bufferEquals(input, 0, XZ_MAGIC)) {
+    throw new Error('Invalid XZ magic bytes');
+  }
+
+  const streams: BlockRecord[][] = [];
+  let end = input.length;
+  while (end > 0) {
+    // Skip stream padding (null bytes) before the footer, aligned to 4 bytes
+    while (end > 12 && readByte(input, end - 1) === 0x00) {
+      end--;
+    }
+    while (end % 4 !== 0 && end > 12) {
+      end++;
+    }
+
+    if (!bufferEquals(input, end - 2, XZ_FOOTER_MAGIC)) {
+      throw new Error('Invalid XZ footer magic');
+    }
+
+    // Backward size (at end - 8) tells us where the index starts
+    const backwardSizeLE = readUInt32LE(input, end - 8);
+    if (backwardSizeLE === null) {
+      throw new Error('Invalid backward size');
+    }
+    const indexStart = end - 12 - (backwardSizeLE + 1) * 4;
+    if (indexStart < 12) {
+      throw new Error('Invalid backward size');
+    }
+
+    // Stream flags (footer bytes end - 4 and end - 3) give this stream's check type
+    const checkSize = CHECK_SIZES[readByte(input, end - 3) & 0x0f] ?? 0;
+
+    // Index records give the size of the blocks, hence where this stream starts
+    const records = parseIndex(input, indexStart);
+    let blocksSize = 0;
+    for (let i = 0; i < records.length; i++) {
+      blocksSize += Math.ceil(records[i].unpaddedSize / 4) * 4;
+    }
+    const streamStart = indexStart - blocksSize - 12;
+    if (streamStart < 0 || !bufferEquals(input, streamStart, XZ_MAGIC)) {
+      throw new Error('Invalid XZ magic bytes');
+    }
+
+    // Re-position the blocks now that the stream start is known
+    const blocks: BlockRecord[] = [];
+    let pos = streamStart + 12;
+    for (let i = 0; i < records.length; i++) {
+      // Compressed data size = unpadded size - block header - check
+      const headerSize = (readByte(input, pos) + 1) * 4;
+      blocks.push({ compressedPos: pos, compressedDataSize: records[i].unpaddedSize - headerSize - checkSize, uncompressedSize: records[i].uncompressedSize, checkSize });
+      pos += Math.ceil(records[i].unpaddedSize / 4) * 4;
+    }
+    streams.unshift(blocks);
+    end = streamStart;
+  }
+
+  const result: BlockRecord[] = [];
+  for (let i = 0; i < streams.length; i++) {
+    for (let j = 0; j < streams[i].length; j++) result.push(streams[i][j]);
+  }
+  return result;
 }
 
 /**
@@ -324,114 +379,50 @@ function parseIndex(
  * Returns BufferList for memory efficiency with large files.
  */
 function decodeXZPure(input: Buffer): Buffer | BufferList {
-  // Verify XZ magic
-  if (input.length < 12 || !bufferEquals(input, 0, XZ_MAGIC)) {
-    throw new Error('Invalid XZ magic bytes');
-  }
-
-  // Stream flags at offset 6-7
-  const checkType = readByte(input, 7) & 0x0f;
-
-  // Check sizes based on check type
-  const checkSizes: { [key: number]: number } = {
-    0: 0, // None
-    1: 4, // CRC32
-    4: 8, // CRC64
-    10: 32, // SHA-256
-  };
-  const checkSize = checkSizes[checkType] ?? 0;
-
-  // Find footer by skipping stream padding (null bytes at end before footer)
-  // Stream padding must be multiple of 4 bytes
-  let footerEnd = input.length;
-  while (footerEnd > 12 && readByte(input, footerEnd - 1) === 0x00) {
-    footerEnd--;
-  }
-  // Align to 4-byte boundary (stream padding rules)
-  while (footerEnd % 4 !== 0 && footerEnd > 12) {
-    footerEnd++;
-  }
-
-  // Verify footer magic (at footerEnd - 2)
-  if (!bufferEquals(input, footerEnd - 2, XZ_FOOTER_MAGIC)) {
-    throw new Error('Invalid XZ footer magic');
-  }
-
-  // Get backward size (tells us where index starts) - at footerEnd - 8
-  const backwardSizeLE = readUInt32LE(input, footerEnd - 8);
-  if (backwardSizeLE === null) {
-    throw new Error('Invalid backward size');
-  }
-  const backwardSize = (backwardSizeLE + 1) * 4;
-  const indexStart = footerEnd - 12 - backwardSize;
-
-  // Parse Index to get block information
-  const blockRecords = parseIndex(input, indexStart, checkSize);
+  const blockRecords = parseStreams(input);
 
   // Handle empty files (no blocks) - return empty buffer
   if (blockRecords.length === 0) return allocBuffer(0);
 
-  // Calculate total uncompressed size for multi-block decision
+  const decodeBlock = (record: BlockRecord): Buffer => {
+    const recordStart = record.compressedPos;
+    const blockInfo = parseBlockHeader(input, recordStart, record.checkSize);
+
+    // XZ blocks have padding AFTER the check field to align to 4 bytes,
+    // but the compressed size from the index is exact - no need to strip padding.
+    // LZMA2 data includes a 0x00 end marker which must NOT be stripped.
+    const dataStart = recordStart + blockInfo.headerSize;
+    const compressedData = input.slice(dataStart, dataStart + record.compressedDataSize);
+
+    let blockOutput = decodeLzma2(compressedData, blockInfo.lzma2Props, record.uncompressedSize) as Buffer;
+
+    // Filters are stored in the order applied during compression, so reverse them
+    for (let j = blockInfo.filters.length - 1; j >= 0; j--) {
+      blockOutput = applyFilter(blockOutput, blockInfo.filters[j]) as Buffer;
+    }
+    return blockOutput;
+  };
+
+  if (blockRecords.length === 1) return decodeBlock(blockRecords[0]);
+
   let totalUncompressedSize = 0;
   for (let i = 0; i < blockRecords.length; i++) {
     totalUncompressedSize += blockRecords[i].uncompressedSize;
   }
 
-  // Small multi-block files: use Buffer.concat directly (avoids BufferList overhead)
-  // Threshold of 64KB: below this, the overhead of linked list nodes isn't worth it
-  const BUFFERLIST_THRESHOLD = 64 * 1024; // 64KB
-
-  // Single block OR small multi-block: return Buffer directly
-  if (blockRecords.length === 1 || totalUncompressedSize < BUFFERLIST_THRESHOLD) {
-    const record = blockRecords[0];
-    const recordStart = record.compressedPos;
-    const blockInfo = parseBlockHeader(input, recordStart, checkSize);
-    const dataStart = recordStart + blockInfo.headerSize;
-    const dataEnd = dataStart + record.compressedDataSize;
-    const compressedData = input.slice(dataStart, dataEnd);
-
-    let blockOutput = decodeLzma2(compressedData, blockInfo.lzma2Props, record.uncompressedSize) as Buffer;
-
-    for (let j = blockInfo.filters.length - 1; j >= 0; j--) {
-      blockOutput = applyFilter(blockOutput, blockInfo.filters[j]) as Buffer;
-    }
-
-    return blockOutput;
+  // Small multi-block: Buffer.concat directly (avoids BufferList overhead below 64KB)
+  const BUFFERLIST_THRESHOLD = 64 * 1024;
+  if (totalUncompressedSize < BUFFERLIST_THRESHOLD) {
+    const blocks: Buffer[] = [];
+    for (let i = 0; i < blockRecords.length; i++) blocks.push(decodeBlock(blockRecords[i]));
+    return Buffer.concat(blocks);
   }
 
   // Multi-block (large): use BufferList to avoid large contiguous allocation
   const output = new BufferList();
-
   for (let i = 0; i < blockRecords.length; i++) {
-    const record = blockRecords[i];
-    const recordStart = record.compressedPos;
-
-    // Parse block header
-    const blockInfo = parseBlockHeader(input, recordStart, checkSize);
-
-    // Extract compressed data for this block
-    const dataStart = recordStart + blockInfo.headerSize;
-    const dataEnd = dataStart + record.compressedDataSize;
-
-    // Note: XZ blocks have padding AFTER the check field to align to 4 bytes,
-    // but the compressedSize from index is exact - no need to strip padding.
-    // LZMA2 data includes a 0x00 end marker which must NOT be stripped.
-    const compressedData = input.slice(dataStart, dataEnd);
-
-    // Decompress this block with LZMA2 (fast path, no buffering)
-    let blockOutput = decodeLzma2(compressedData, blockInfo.lzma2Props, record.uncompressedSize) as Buffer;
-
-    // Apply preprocessing filters in reverse order (BCJ/Delta applied after LZMA2)
-    // Filters are stored in order they were applied during compression,
-    // so we need to reverse for decompression
-    for (let j = blockInfo.filters.length - 1; j >= 0; j--) {
-      blockOutput = applyFilter(blockOutput, blockInfo.filters[j]) as Buffer;
-    }
-
-    // Append block to BufferList
-    output.append(blockOutput);
+    output.append(decodeBlock(blockRecords[i]));
   }
-
   return output;
 }
 
@@ -520,9 +511,9 @@ export function createXZDecoder(): TransformType {
       // One-time binding for buffer access (avoids repeated Buffer.isBuffer checks)
       const getByte = Buffer.isBuffer(input) ? (offset: number) => input[offset] : (offset: number) => input.readByte(offset);
 
-      const getUInt32LE = Buffer.isBuffer(input) ? (offset: number) => (offset < 0 || offset + 4 > input.length ? null : input.readUInt32LE(offset)) : (offset: number) => input.readUInt32LEAt(offset);
+      const _getUInt32LE = Buffer.isBuffer(input) ? (offset: number) => (offset < 0 || offset + 4 > input.length ? null : input.readUInt32LE(offset)) : (offset: number) => input.readUInt32LEAt(offset);
 
-      const equals = (offset: number, expected: number[]): boolean => {
+      const _equals = (offset: number, expected: number[]): boolean => {
         if (offset + expected.length > input.length) return false;
         for (let i = 0; i < expected.length; i++) {
           if (getByte(offset + i) !== expected[i]) return false;
@@ -530,51 +521,13 @@ export function createXZDecoder(): TransformType {
         return true;
       };
 
-      // Verify XZ magic (need at least 12 bytes)
-      if (input.length < 12 || !equals(0, XZ_MAGIC)) {
-        callback(new Error('Invalid XZ magic bytes'));
+      let blockRecords: BlockRecord[];
+      try {
+        blockRecords = parseStreams(input);
+      } catch (err) {
+        callback(err as Error);
         return;
       }
-
-      // Stream flags at offset 6-7
-      const checkType = getByte(7) & 0x0f;
-
-      // Check sizes based on check type
-      const checkSizes: { [key: number]: number } = {
-        0: 0, // None
-        1: 4, // CRC32
-        4: 8, // CRC64
-        10: 32, // SHA-256
-      };
-      const checkSize = checkSizes[checkType] ?? 0;
-
-      // Find footer by skipping stream padding (null bytes at end before footer)
-      let footerEnd = input.length;
-      while (footerEnd > 12 && getByte(footerEnd - 1) === 0x00) {
-        footerEnd--;
-      }
-      // Align to 4-byte boundary
-      while (footerEnd % 4 !== 0 && footerEnd > 12) {
-        footerEnd++;
-      }
-
-      // Verify footer magic (at footerEnd - 2)
-      if (!equals(footerEnd - 2, XZ_FOOTER_MAGIC)) {
-        callback(new Error('Invalid XZ footer magic'));
-        return;
-      }
-
-      // Get backward size (at footerEnd - 8)
-      const backwardSizeLE = getUInt32LE(footerEnd - 8);
-      if (backwardSizeLE === null) {
-        callback(new Error('Invalid backward size'));
-        return;
-      }
-      const backwardSize = (backwardSizeLE + 1) * 4;
-      const indexStart = footerEnd - 12 - backwardSize;
-
-      // Parse Index to get block information
-      const blockRecords = parseIndex(input, indexStart, checkSize);
 
       // Decompress blocks sequentially (native is async)
       let blockIndex = 0;
@@ -598,7 +551,7 @@ export function createXZDecoder(): TransformType {
 
         // Read the full header to parse filters
         const headerData = input.slice(recordStart, recordStart + headerSize);
-        const blockInfo = parseBlockHeader(headerData, 0, checkSize);
+        const blockInfo = parseBlockHeader(headerData, 0, record.checkSize);
 
         // Extract compressed data for this block
         const dataStart = recordStart + headerSize;

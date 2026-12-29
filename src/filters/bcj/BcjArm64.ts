@@ -13,51 +13,46 @@ import createBufferingDecoder from '../../utils/createBufferingDecoder.ts';
  * Decode ARM64 BCJ filtered data
  * Reverses the BCJ transformation by converting absolute addresses back to relative
  *
- * ARM64 B/BL instruction format (little-endian):
- * - 4 bytes aligned
- * - B: opcode 0x14 (000101xx)
- * - BL: opcode 0x94 (100101xx)
- * - Bits 0-25 are 26-bit signed offset (in words)
+ * Matches the XZ Utils ARM64 filter (little-endian, 4-byte aligned):
+ * - BL (top 6 bits 100101): 26-bit word offset
+ * - ADRP ((instr & 0x9F000000) === 0x90000000): 21-bit page offset, converted
+ *   only when it lies within +/-512 MiB (the 18 high bits are a sign extension)
+ * - B (0x14000000) is NOT converted
  *
  * @param input - ARM64 BCJ filtered data
- * @param _properties - Unused for ARM64 BCJ
+ * @param properties - Optional 4-byte little-endian start offset (multiple of 4)
  * @param _unpackSize - Unused for ARM64 BCJ
  * @returns Unfiltered data
  */
-export function decodeBcjArm64(input: Buffer, _properties?: Buffer, _unpackSize?: number): Buffer {
+export function decodeBcjArm64(input: Buffer, properties?: Buffer, _unpackSize?: number): Buffer {
   const output = bufferFrom(input); // Copy since we modify in place
-  let pos = 0;
+  let startOffset = 0;
+  if (properties && properties.length >= 4) {
+    startOffset = (properties[0] | (properties[1] << 8) | (properties[2] << 16) | (properties[3] << 24)) >>> 0;
+  }
 
-  // Process 4-byte aligned positions
-  while (pos + 4 <= output.length) {
-    // Read 32-bit value (little-endian)
-    let instr = output[pos] | (output[pos + 1] << 8) | (output[pos + 2] << 16) | ((output[pos + 3] << 24) >>> 0);
+  for (let pos = 0; pos + 4 <= output.length; pos += 4) {
+    const instr = (output[pos] | (output[pos + 1] << 8) | (output[pos + 2] << 16) | (output[pos + 3] << 24)) >>> 0;
+    const pc = (startOffset + pos) >>> 0;
+    let result: number;
 
-    // Check for B/BL instruction: (instr & 0x7C000000) === 0x14000000
-    // This matches both B (0x14000000) and BL (0x94000000)
-    if ((instr & 0x7c000000) === 0x14000000) {
-      // Extract 26-bit offset
-      let addr = instr & 0x03ffffff;
-
-      // Sign-extend 26-bit to 32-bit
-      if (addr & 0x02000000) {
-        addr |= 0xfc000000;
-      }
-
-      // Convert absolute to relative: subtract current position (in words)
-      const relAddr = addr - (pos >>> 2);
-
-      // Clear old offset and write new one, preserve opcode
-      instr = (instr & 0xfc000000) | (relAddr & 0x03ffffff);
-
-      // Write back (little-endian)
-      output[pos] = instr & 0xff;
-      output[pos + 1] = (instr >>> 8) & 0xff;
-      output[pos + 2] = (instr >>> 16) & 0xff;
-      output[pos + 3] = (instr >>> 24) & 0xff;
+    if (instr >>> 26 === 0x25) {
+      // BL: subtract position (in words)
+      result = (0x94000000 | ((instr - (pc >>> 2)) & 0x03ffffff)) >>> 0;
+    } else if ((instr & 0x9f000000) >>> 0 === 0x90000000) {
+      // ADRP: 21-bit page offset split as immlo (bits 29-30) and immhi (bits 5-23)
+      const src = ((instr >>> 29) & 3) | ((instr >>> 3) & 0x001ffffc);
+      if (((src + 0x00020000) & 0x001c0000) !== 0) continue;
+      const dest = (src - (pc >>> 12)) >>> 0;
+      result = ((instr & 0x9000001f) | ((dest & 3) << 29) | ((dest & 0x0003fffc) << 3) | ((0 - (dest & 0x00020000)) & 0x00e00000)) >>> 0;
+    } else {
+      continue;
     }
 
-    pos += 4;
+    output[pos] = result & 0xff;
+    output[pos + 1] = (result >>> 8) & 0xff;
+    output[pos + 2] = (result >>> 16) & 0xff;
+    output[pos + 3] = (result >>> 24) & 0xff;
   }
 
   return output;

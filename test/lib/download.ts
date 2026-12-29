@@ -32,6 +32,8 @@ const EXPECTED_FILES = [
   'tests/files/good-1-lzma2-4.xz',
   'tests/files/good-1-lzma2-5.xz',
   'tests/files/good-2-lzma2.xz',
+  'tests/files/good-1-arm64-lzma2-1.xz',
+  'tests/files/good-1-arm64-lzma2-2.xz',
   'tests/files/bad-0-header_magic.xz',
   'tests/files/bad-0-footer_magic.xz',
   'tests/files/bad-0-empty-truncated.xz',

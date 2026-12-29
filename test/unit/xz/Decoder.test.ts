@@ -3,8 +3,14 @@
  */
 
 import assert from 'assert';
+import fs from 'fs';
+import path from 'path';
+import url from 'url';
 import { createXZDecoder, decodeXZ } from 'xz-compat';
 import { bufferAlloc, bufferFrom } from '../../lib/compat.ts';
+
+const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
+const FIXTURES = path.join(__dirname, '..', '..', 'fixtures');
 
 function expectDecodeFailure(data: Buffer, done: Mocha.Done, matcher?: RegExp): void {
   decodeXZ(data, (err) => {
@@ -84,6 +90,47 @@ describe('XZ decoder', () => {
 
       decoder.end(); // End with no data
     });
+  });
+  // Real `xz -c` output concatenated per xz-file-format.txt section 2.1 (issue #2)
+  describe('concatenated streams', () => {
+    const cases: Array<[string, string]> = [
+      ['concat-hello-world.xz', 'helloworld'],
+      ['concat-hello-space-world.xz', 'hello world'],
+      ['concat-hello-empty.xz', 'hello'],
+      ['concat-hello-padded-world.xz', 'helloworld'],
+    ];
+    for (let i = 0; i < cases.length; i++) {
+      const name = cases[i][0];
+      const expected = cases[i][1];
+
+      it(`decodeXZ ${name}`, (done) => {
+        decodeXZ(fs.readFileSync(path.join(FIXTURES, name)), (err, result) => {
+          if (err) return done(err);
+          try {
+            assert.strictEqual(Buffer.from(result as Buffer).toString(), expected);
+            done();
+          } catch (assertErr) {
+            done(assertErr as Error);
+          }
+        });
+      });
+
+      it(`createXZDecoder ${name}`, (done) => {
+        const chunks: Buffer[] = [];
+        const decoder = createXZDecoder();
+        decoder.on('data', (chunk: Buffer) => chunks.push(chunk));
+        decoder.on('error', done);
+        decoder.on('end', () => {
+          try {
+            assert.strictEqual(Buffer.concat(chunks).toString(), expected);
+            done();
+          } catch (assertErr) {
+            done(assertErr as Error);
+          }
+        });
+        decoder.end(fs.readFileSync(path.join(FIXTURES, name)));
+      });
+    }
   });
 });
 
