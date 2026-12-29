@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.0] - 2026-12-28
+
+### Fixed
+
+- `getXZInfo().compressedSize` now counts stream padding between concatenated streams, so it matches `xz --list`. 1.2.14 reported a smaller size for padded files.
+
 ## 1.2.14 - 2026-12-28
 
 - Added: `getXZInfo(buffer)` returns stream and block counts, compressed and uncompressed sizes and the integrity check from an XZ file's index without decoding it (#1).

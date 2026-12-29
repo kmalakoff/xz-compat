@@ -149,9 +149,9 @@ describe('XZ decoder', () => {
         .split('\n')
         .filter((l) => l.indexOf('totals') === 0)[0]
         .split('\t');
-      // totals: streams blocks compressed uncompressed ratio check padding; xz's compressed size includes padding
+      // totals: streams blocks compressed uncompressed ratio check padding
       const check = totals[6].replace('CRC', 'crc').replace('SHA-256', 'sha256').replace('None', 'none');
-      return { streams: +totals[1], blocks: +totals[2], compressedSize: +totals[3] - +totals[7], uncompressedSize: +totals[4], check: check };
+      return { streams: +totals[1], blocks: +totals[2], compressedSize: +totals[3], uncompressedSize: +totals[4], check: check };
     }
     for (let i = 0; i < files.length; i++) {
       const name = files[i];
@@ -163,14 +163,6 @@ describe('XZ decoder', () => {
         else assert.ok(info.streams >= 1);
       });
     }
-
-    it('excludes stream padding from compressedSize', () => {
-      const data = fs.readFileSync(path.join(FIXTURES, 'concat-hello-padded-world.xz'));
-      const info = getXZInfo(data);
-      assert.strictEqual(info.streams, 2);
-      assert.strictEqual(info.uncompressedSize, 'helloworld'.length);
-      assert.strictEqual(info.compressedSize, data.length - 12);
-    });
 
     it('agrees with decodeXZ on uncompressed size', (done) => {
       const data = fs.readFileSync(path.join(FIXTURES, 'test.tar.xz'));

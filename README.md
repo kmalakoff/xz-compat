@@ -34,7 +34,7 @@ createReadStream('input.xz')
 | Export | Use |
 | --- | --- |
 | `decodeXZ(buffer)` | Decode a complete XZ container. Returns a promise for a Buffer-like result. |
-| `getXZInfo(buffer)` | Read `{ streams, blocks, compressedSize, uncompressedSize, check }` from the footer and index without decoding. Synchronous, pure JS, throws on an invalid footer or index. `compressedSize` excludes stream padding (`xz --list` counts it); with mixed checks, `check` is the first stream's. |
+| `getXZInfo(buffer)` | Read `{ streams, blocks, compressedSize, uncompressedSize, check }` from the footer and index without decoding. Synchronous, pure JS, throws on an invalid footer or index. With mixed checks, `check` is the first stream's. |
 | `createXZDecoder()` | Create a streaming XZ transform. |
 | `decode7zLzma(data, properties, unpackSize)` | Decode raw LZMA data from a 7z entry. |
 | `decode7zLzma2(data, properties, unpackSize?)` | Decode raw LZMA2 data from a 7z entry. |

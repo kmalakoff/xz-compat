@@ -306,7 +306,6 @@ interface BlockRecord {
 interface StreamRecord {
   blocks: BlockRecord[];
   checkId: number;
-  padding: number;
 }
 
 /**
@@ -324,7 +323,6 @@ function parseStreamList(input: BufferLike): StreamRecord[] {
   const streams: StreamRecord[] = [];
   let end = input.length;
   while (end > 0) {
-    const paddedEnd = end;
     // Skip stream padding (null bytes) before the footer, aligned to 4 bytes
     while (end > 12 && readByte(input, end - 1) === 0x00) {
       end--;
@@ -332,8 +330,6 @@ function parseStreamList(input: BufferLike): StreamRecord[] {
     while (end % 4 !== 0 && end > 12) {
       end++;
     }
-
-    const padding = paddedEnd - end;
 
     if (!bufferEquals(input, end - 2, XZ_FOOTER_MAGIC)) {
       throw new Error('Invalid XZ footer magic');
@@ -373,7 +369,7 @@ function parseStreamList(input: BufferLike): StreamRecord[] {
       blocks.push({ compressedPos: pos, compressedDataSize: records[i].unpaddedSize - headerSize - checkSize, uncompressedSize: records[i].uncompressedSize, checkSize });
       pos += Math.ceil(records[i].unpaddedSize / 4) * 4;
     }
-    streams.unshift({ blocks, checkId, padding });
+    streams.unshift({ blocks, checkId });
     end = streamStart;
   }
   return streams;
@@ -603,7 +599,7 @@ export interface XZInfo {
   streams: number;
   /** Number of blocks across all streams */
   blocks: number;
-  /** Size of the file excluding stream padding, as `xz --list` reports it */
+  /** Size of the whole input including stream padding, as `xz --list` reports it */
   compressedSize: number;
   /** Total uncompressed size from the index, without decoding */
   uncompressedSize: number;
@@ -622,11 +618,9 @@ export function getXZInfo(input: Buffer): XZInfo {
   const streams = parseStreamList(input);
   let blocks = 0;
   let uncompressedSize = 0;
-  let padding = 0;
   for (let i = 0; i < streams.length; i++) {
     blocks += streams[i].blocks.length;
-    padding += streams[i].padding;
     for (let j = 0; j < streams[i].blocks.length; j++) uncompressedSize += streams[i].blocks[j].uncompressedSize;
   }
-  return { streams: streams.length, blocks, compressedSize: input.length - padding, uncompressedSize, check: CHECK_NAMES[streams[0].checkId] ?? 'none' };
+  return { streams: streams.length, blocks, compressedSize: input.length, uncompressedSize, check: CHECK_NAMES[streams[0].checkId] ?? 'none' };
 }
