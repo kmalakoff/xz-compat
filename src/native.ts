@@ -13,8 +13,10 @@ import url from 'url';
 import { parseLzma2DictionarySize, parseProperties } from './lzma/types.ts';
 
 // Get __dirname for ES modules
-const _require = typeof require === 'undefined' ? Module.createRequire(import.meta.url) : require;
-const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
+// `node -e`, `node -p` and stdin scripts define require and __filename as globals, so a typeof check alone
+// sends the ESM build down the CJS branch there; only the CJS build has module-scoped bindings that differ from the globals.
+const _require = typeof require !== 'undefined' && require !== global.require ? require : Module.createRequire(import.meta.url);
+const __dirname = path.dirname(typeof __filename !== 'undefined' && __filename !== global.__filename ? __filename : url.fileURLToPath(import.meta.url));
 
 // Get node_modules path (go up from dist/cjs to package root, then to node_modules)
 const nodeModulesPath = path.join(__dirname, '..', '..', 'node_modules');
