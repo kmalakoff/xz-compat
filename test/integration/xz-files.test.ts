@@ -10,6 +10,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { decodeXZ } from 'xz-compat';
+import { describeBothDecoderPaths } from '../lib/decoderPaths.ts';
 import { ensureXZTestData, getXZCacheDir } from '../lib/download.ts';
 
 const TEST_FILES_DIR = path.join(getXZCacheDir(), 'tests', 'files');
@@ -51,7 +52,7 @@ function expectDecodeError(data: Buffer, done: Mocha.Done, matcher?: RegExp | ((
   });
 }
 
-describe('XZ decoder - official test files', () => {
+describeBothDecoderPaths('XZ decoder - official test files', () => {
   before((done) => {
     // Download/clone XZ test data - this MUST succeed
     ensureXZTestData((err) => {

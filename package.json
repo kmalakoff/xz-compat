@@ -53,7 +53,7 @@
     "version": "tsds version"
   },
   "dependencies": {
-    "extract-base-iterator": "^3.4.4",
+    "extract-base-iterator": "^3.5.2",
     "install-module-linked-compat": "^1.0.0",
     "os-shim": "^0.1.3"
   },

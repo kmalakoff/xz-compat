@@ -20,7 +20,6 @@ const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : 
 const nodeModulesPath = path.join(__dirname, '..', '..', 'node_modules');
 const major = +process.versions.node.split('.')[0];
 
-const nativeDisabled = process.env.LZMA_NATIVE_DISABLE === '1';
 const NATIVE_PREBUILDS = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-ia32', 'win32-x64'];
 
 // Cache for native module loading result
@@ -118,9 +117,10 @@ function createNativeModule(bindings: LzmaNativeExports): NativeModule {
  * Returns null if not available or Node version is too old
  */
 export function tryLoadNative(): NativeModule | null {
+  // read per call (not cached) so callers and tests can force the pure JS path at any time
+  if (process.env.LZMA_NATIVE_DISABLE === '1') return null;
   if (installationAttempted) return nativeModule;
   installationAttempted = true;
-  if (nativeDisabled) return null;
   if (major < 14) return null;
   if (NATIVE_PREBUILDS.indexOf(`${process.platform}-${process.arch}`) < 0) return null; // only supported prebuilds (or else tries to build from source on install)
 

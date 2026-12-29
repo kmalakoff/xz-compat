@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1 - 2026-12-28
+
+### Changed
+
+- Requires extract-base-iterator 3.5.2 or later, which rejects archive entries whose path or link target would leave the destination folder.
+- `LZMA_NATIVE_DISABLE` is now read on each call, so changing it takes effect without restarting the process.
+
 ## 1.3.0 - 2026-12-28
 
 ### Fixed

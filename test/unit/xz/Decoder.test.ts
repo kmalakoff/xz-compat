@@ -9,6 +9,7 @@ import path from 'path';
 import url from 'url';
 import { createXZDecoder, decodeXZ, getXZInfo } from 'xz-compat';
 import { bufferAlloc, bufferFrom } from '../../lib/compat.ts';
+import { describeBothDecoderPaths } from '../../lib/decoderPaths.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const FIXTURES = path.join(__dirname, '..', '..', 'fixtures');
@@ -23,7 +24,7 @@ function expectDecodeFailure(data: Buffer, done: Mocha.Done, matcher?: RegExp): 
   });
 }
 
-describe('XZ decoder', () => {
+describeBothDecoderPaths('XZ decoder', () => {
   describe('decodeXZ', () => {
     it('should reject invalid magic bytes', (done) => {
       const invalidData = bufferFrom('not an xz file');
