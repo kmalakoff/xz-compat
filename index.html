@@ -36,6 +36,10 @@
 <td>Decode a complete XZ container. Returns a promise for a Buffer-like result.</td>
 </tr>
 <tr>
+<td><code>getXZInfo(buffer)</code></td>
+<td>Read <code>{ streams, blocks, compressedSize, uncompressedSize, check }</code> from the footer and index without decoding. Synchronous, pure JS, throws on an invalid footer or index. <code>compressedSize</code> excludes stream padding (<code>xz --list</code> counts it); with mixed checks, <code>check</code> is the first stream's.</td>
+</tr>
+<tr>
 <td><code>createXZDecoder()</code></td>
 <td>Create a streaming XZ transform.</td>
 </tr>
