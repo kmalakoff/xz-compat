@@ -3,10 +3,11 @@
  */
 
 import assert from 'assert';
+import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import url from 'url';
-import { createXZDecoder, decodeXZ } from 'xz-compat';
+import { createXZDecoder, decodeXZ, getXZInfo } from 'xz-compat';
 import { bufferAlloc, bufferFrom } from '../../lib/compat.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
@@ -107,7 +108,7 @@ describe('XZ decoder', () => {
         decodeXZ(fs.readFileSync(path.join(FIXTURES, name)), (err, result) => {
           if (err) return done(err);
           try {
-            assert.strictEqual(Buffer.from(result as Buffer).toString(), expected);
+            assert.strictEqual(bufferFrom(result as Buffer).toString(), expected);
             done();
           } catch (assertErr) {
             done(assertErr as Error);
@@ -131,6 +132,67 @@ describe('XZ decoder', () => {
         decoder.end(fs.readFileSync(path.join(FIXTURES, name)));
       });
     }
+  });
+
+  // Compared with `xz --list --robot` where xz is installed
+  describe('getXZInfo', () => {
+    const files = ['concat-hello-empty.xz', 'concat-hello-padded-world.xz', 'concat-hello-space-world.xz', 'concat-hello-world.xz', 'test.tar.xz', 'test-cross-platform.tar.xz'];
+    function xzRobot(file: string) {
+      if (typeof execFileSync !== 'function') return null; // child_process.execFileSync needs Node 0.12+
+      let out: string;
+      try {
+        out = execFileSync('xz', ['--list', '--robot', file], { encoding: 'utf8' });
+      } catch (_err) {
+        return null;
+      }
+      const totals = out
+        .split('\n')
+        .filter((l) => l.indexOf('totals') === 0)[0]
+        .split('\t');
+      // totals: streams blocks compressed uncompressed ratio check padding; xz's compressed size includes padding
+      const check = totals[6].replace('CRC', 'crc').replace('SHA-256', 'sha256').replace('None', 'none');
+      return { streams: +totals[1], blocks: +totals[2], compressedSize: +totals[3] - +totals[7], uncompressedSize: +totals[4], check: check };
+    }
+    for (let i = 0; i < files.length; i++) {
+      const name = files[i];
+      it(`matches xz --list for ${name}`, () => {
+        const file = path.join(FIXTURES, name);
+        const info = getXZInfo(fs.readFileSync(file));
+        const expected = xzRobot(file);
+        if (expected) assert.strictEqual(JSON.stringify(info), JSON.stringify(expected));
+        else assert.ok(info.streams >= 1);
+      });
+    }
+
+    it('excludes stream padding from compressedSize', () => {
+      const data = fs.readFileSync(path.join(FIXTURES, 'concat-hello-padded-world.xz'));
+      const info = getXZInfo(data);
+      assert.strictEqual(info.streams, 2);
+      assert.strictEqual(info.uncompressedSize, 'helloworld'.length);
+      assert.strictEqual(info.compressedSize, data.length - 12);
+    });
+
+    it('agrees with decodeXZ on uncompressed size', (done) => {
+      const data = fs.readFileSync(path.join(FIXTURES, 'test.tar.xz'));
+      decodeXZ(data, (err, result) => {
+        if (err) return done(err);
+        try {
+          assert.strictEqual(getXZInfo(data).uncompressedSize, (result as { length: number }).length);
+          done();
+        } catch (assertErr) {
+          done(assertErr as Error);
+        }
+      });
+    });
+
+    it('throws on invalid input', () => {
+      assert.throws(() => getXZInfo(bufferFrom('not an xz file')));
+      const data = fs.readFileSync(path.join(FIXTURES, 'test.tar.xz'));
+      const bad = bufferAlloc(data.length);
+      data.copy(bad);
+      bad[bad.length - 1] = 0;
+      assert.throws(() => getXZInfo(bad));
+    });
   });
 });
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.14 - 2026-12-28
+
+- Added: `getXZInfo(buffer)` returns stream and block counts, compressed and uncompressed sizes and the integrity check from an XZ file's index without decoding it (#1).
+
 ## 1.2.13 - 2026-12-28
 
 - Fix: `decodeXZ` (pure JS) and `createXZDecoder` now decode XZ files made of concatenated streams, with or without stream padding, instead of truncating the output or throwing (#2).

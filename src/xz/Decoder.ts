@@ -303,6 +303,12 @@ interface BlockRecord {
   checkSize: number;
 }
 
+interface StreamRecord {
+  blocks: BlockRecord[];
+  checkId: number;
+  padding: number;
+}
+
 /**
  * Locate every block of every concatenated stream (xz-file-format.txt section 2.1).
  * Streams are walked from the end: each footer gives its index, whose records give
@@ -310,14 +316,15 @@ interface BlockRecord {
  * padding (null bytes, multiple of 4) may follow any stream.
  * Works with both Buffer and BufferList. Blocks are returned in file order.
  */
-function parseStreams(input: BufferLike): BlockRecord[] {
+function parseStreamList(input: BufferLike): StreamRecord[] {
   if (input.length < 12 || !bufferEquals(input, 0, XZ_MAGIC)) {
     throw new Error('Invalid XZ magic bytes');
   }
 
-  const streams: BlockRecord[][] = [];
+  const streams: StreamRecord[] = [];
   let end = input.length;
   while (end > 0) {
+    const paddedEnd = end;
     // Skip stream padding (null bytes) before the footer, aligned to 4 bytes
     while (end > 12 && readByte(input, end - 1) === 0x00) {
       end--;
@@ -325,6 +332,8 @@ function parseStreams(input: BufferLike): BlockRecord[] {
     while (end % 4 !== 0 && end > 12) {
       end++;
     }
+
+    const padding = paddedEnd - end;
 
     if (!bufferEquals(input, end - 2, XZ_FOOTER_MAGIC)) {
       throw new Error('Invalid XZ footer magic');
@@ -341,7 +350,8 @@ function parseStreams(input: BufferLike): BlockRecord[] {
     }
 
     // Stream flags (footer bytes end - 4 and end - 3) give this stream's check type
-    const checkSize = CHECK_SIZES[readByte(input, end - 3) & 0x0f] ?? 0;
+    const checkId = readByte(input, end - 3) & 0x0f;
+    const checkSize = CHECK_SIZES[checkId] ?? 0;
 
     // Index records give the size of the blocks, hence where this stream starts
     const records = parseIndex(input, indexStart);
@@ -363,13 +373,17 @@ function parseStreams(input: BufferLike): BlockRecord[] {
       blocks.push({ compressedPos: pos, compressedDataSize: records[i].unpaddedSize - headerSize - checkSize, uncompressedSize: records[i].uncompressedSize, checkSize });
       pos += Math.ceil(records[i].unpaddedSize / 4) * 4;
     }
-    streams.unshift(blocks);
+    streams.unshift({ blocks, checkId, padding });
     end = streamStart;
   }
+  return streams;
+}
 
+function parseStreams(input: BufferLike): BlockRecord[] {
+  const streams = parseStreamList(input);
   const result: BlockRecord[] = [];
   for (let i = 0; i < streams.length; i++) {
-    for (let j = 0; j < streams[i].length; j++) result.push(streams[i][j]);
+    for (let j = 0; j < streams[i].blocks.length; j++) result.push(streams[i].blocks[j]);
   }
   return result;
 }
@@ -582,4 +596,37 @@ export function createXZDecoder(): TransformType {
       pushBlock(null);
     },
   });
+}
+
+export interface XZInfo {
+  /** Number of concatenated streams */
+  streams: number;
+  /** Number of blocks across all streams */
+  blocks: number;
+  /** Size of the file excluding stream padding, as `xz --list` reports it */
+  compressedSize: number;
+  /** Total uncompressed size from the index, without decoding */
+  uncompressedSize: number;
+  /** Integrity check of the first stream */
+  check: 'none' | 'crc32' | 'crc64' | 'sha256';
+}
+
+const CHECK_NAMES: { [key: number]: XZInfo['check'] } = { 0: 'none', 1: 'crc32', 4: 'crc64', 10: 'sha256' };
+
+/**
+ * Read stream, block and size information from the footer and index records only.
+ * Synchronous, pure JS, nothing is decoded. Throws on an invalid footer or index.
+ * With streams that use different checks, `check` is the first stream's.
+ */
+export function getXZInfo(input: Buffer): XZInfo {
+  const streams = parseStreamList(input);
+  let blocks = 0;
+  let uncompressedSize = 0;
+  let padding = 0;
+  for (let i = 0; i < streams.length; i++) {
+    blocks += streams[i].blocks.length;
+    padding += streams[i].padding;
+    for (let j = 0; j < streams[i].blocks.length; j++) uncompressedSize += streams[i].blocks[j].uncompressedSize;
+  }
+  return { streams: streams.length, blocks, compressedSize: input.length - padding, uncompressedSize, check: CHECK_NAMES[streams[0].checkId] ?? 'none' };
 }

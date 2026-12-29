@@ -15,7 +15,7 @@
 // 7z-specific decoders - accept properties separately, try native automatically
 export { decode7zLzma, decode7zLzma2, type SevenZDecodeCallback } from './sevenz.ts';
 // XZ container format - self-describing, works great with native acceleration
-export { type BufferLike, createXZDecoder, decodeXZ, type XzDecodeCallback } from './xz/Decoder.ts';
+export { type BufferLike, createXZDecoder, decodeXZ, getXZInfo, type XZInfo, type XzDecodeCallback } from './xz/Decoder.ts';
 
 // ============================================================================
 // Low-Level APIs (Backward Compatibility)
