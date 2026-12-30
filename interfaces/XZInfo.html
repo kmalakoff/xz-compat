@@ -12,7 +12,7 @@
 <h1>Interface XZInfo</h1></div>
 <div class="tsd-signature"><span class="tsd-signature-keyword">interface</span> <span class="tsd-kind-interface">XZInfo</span> <span class="tsd-signature-symbol">{</span><br/>    <a class="tsd-kind-property" href="#blocks">blocks</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#check">check</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;sha256&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;crc32&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;crc64&quot;</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#compressedsize">compressedSize</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#streams">streams</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/>    <a class="tsd-kind-property" href="#uncompressedsize">uncompressedSize</a><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span><span class="tsd-signature-symbol">;</span><br/><span class="tsd-signature-symbol">}</span></div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L650">xz/Decoder.ts:650</a></li></ul></aside>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L637">xz/decoder.ts:637</a></li></ul></aside>
 <section class="tsd-panel-group tsd-index-group">
 <section class="tsd-panel tsd-index-panel">
 <details class="tsd-index-content tsd-accordion" open><summary class="tsd-accordion-summary tsd-index-summary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><use href="../assets/icons.svg#icon-chevronDown"></use></svg>
@@ -35,35 +35,35 @@
 <div class="tsd-comment tsd-typography"><p>Number of blocks across all streams</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L654">xz/Decoder.ts:654</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L641">xz/decoder.ts:641</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="check"><span>check</span><a href="#check" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">check</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">&quot;sha256&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;none&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;crc32&quot;</span> <span class="tsd-signature-symbol">|</span> <span class="tsd-signature-type">&quot;crc64&quot;</span></div>
 <div class="tsd-comment tsd-typography"><p>Integrity check of the first stream</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L660">xz/Decoder.ts:660</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L647">xz/decoder.ts:647</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="compressedsize"><span>compressed<wbr/>Size</span><a href="#compressedsize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">compressedSize</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Size of the whole input including stream padding, as <code>xz --list</code> reports it</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L656">xz/Decoder.ts:656</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L643">xz/decoder.ts:643</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="streams"><span>streams</span><a href="#streams" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">streams</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Number of concatenated streams</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L652">xz/Decoder.ts:652</a></li></ul></aside></section>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L639">xz/decoder.ts:639</a></li></ul></aside></section>
 <section class="tsd-panel tsd-member">
 <h3 class="tsd-anchor-link" id="uncompressedsize"><span>uncompressed<wbr/>Size</span><a href="#uncompressedsize" aria-label="Permalink" class="tsd-anchor-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="../assets/icons.svg#icon-anchor"></use></svg></a></h3>
 <div class="tsd-signature"><span class="tsd-kind-property">uncompressedSize</span><span class="tsd-signature-symbol">:</span> <span class="tsd-signature-type">number</span></div>
 <div class="tsd-comment tsd-typography"><p>Total uncompressed size from the index, without decoding</p>
 </div><aside class="tsd-sources">
 <ul>
-<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ba8b5895b3f37b86336ce00e85391b2d20ba1964/src/xz/Decoder.ts#L658">xz/Decoder.ts:658</a></li></ul></aside></section></section></details></div>
+<li>Defined in <a href="https://github.com/kmalakoff/xz-compat/blob/ddd126c5798d04a4755a1ce887070c4b828b324e/src/xz/decoder.ts#L645">xz/decoder.ts:645</a></li></ul></aside></section></section></details></div>
 <div class="col-sidebar">
 <div class="page-menu">
 <div class="tsd-navigation settings">
