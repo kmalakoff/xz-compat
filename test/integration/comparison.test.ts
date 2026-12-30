@@ -6,7 +6,6 @@
  * produce identical output.
  */
 
-import { exec as execCallback } from 'child_process';
 import spawnCallback from 'cross-spawn-cb';
 import fs from 'fs';
 import Iterator, { type Entry } from 'fs-iterator';
@@ -53,7 +52,6 @@ const TAR_XZ_CONFIG = isWindows
       download: null as DownloadedArtifact | null,
       extractedName: 'data',
       nativeExtract: nativeExtractTarXzWindows,
-      checkCmd: 'where 7z',
       strip: 1,
     }
   : {
@@ -66,7 +64,6 @@ const TAR_XZ_CONFIG = isWindows
       } as DownloadedArtifact | null,
       extractedName: 'node-v24.12.0-linux-x64',
       nativeExtract: nativeExtractTarXzUnix,
-      checkCmd: 'which tar && which xz',
       strip: 1,
     };
 
@@ -78,15 +75,6 @@ interface FileStats {
   mode: number;
   mtime: number;
   type: 'directory' | 'file' | 'symlink' | 'other';
-}
-
-/**
- * Check if a native tool is available
- */
-function checkToolAvailable(checkCmd: string, callback: (available: boolean) => void): void {
-  execCallback(checkCmd, (err) => {
-    callback(!err);
-  });
 }
 
 /**
@@ -183,114 +171,97 @@ describe('XZ decoder comparison - xz-compat vs native tar', () => {
   const nativeExtractDir = path.join(TMP_DIR, 'native-tar');
   const xzCompatExtractDir = path.join(TMP_DIR, 'xz-compat');
 
-  let toolAvailable = false;
-
   before((done) => {
-    // Check if native tar and xz are available
-    checkToolAvailable(config.checkCmd, (available) => {
-      toolAvailable = available;
-      if (!available) {
-        console.log('    Skipping tar/xz tests - native tar/xz not available');
-        done();
-        return;
-      }
+    // Ensure directories exist
+    if (!fs.existsSync(TMP_DIR)) {
+      mkdirp.sync(TMP_DIR);
+    }
 
-      // Ensure directories exist
-      if (!fs.existsSync(TMP_DIR)) {
-        mkdirp.sync(TMP_DIR);
-      }
+    // Ensure XZ test data is downloaded
+    ensureXZTestData((err) => {
+      if (err) return done(err);
 
-      // Ensure XZ test data is downloaded
-      ensureXZTestData((err) => {
+      // Download file if needed (skip for local fixture paths)
+      const afterDownload = (err?: Error | null) => {
         if (err) return done(err);
 
-        // Download file if needed (skip for local fixture paths)
-        const afterDownload = (err?: Error | null) => {
+        // Clean up previous extractions
+        removeDir(nativeExtractDir);
+        removeDir(xzCompatExtractDir);
+
+        // Extract with native tool
+        console.log(isWindows ? '    Extracting with 7-Zip...' : '    Extracting with native tar...');
+        config.nativeExtract(archivePath, TMP_DIR, (err) => {
           if (err) return done(err);
 
-          // Clean up previous extractions
-          removeDir(nativeExtractDir);
-          removeDir(xzCompatExtractDir);
+          // Find and rename the extracted directory
+          const extractedDir = path.join(TMP_DIR, config.extractedName);
+          if (fs.existsSync(extractedDir)) {
+            fs.renameSync(extractedDir, nativeExtractDir);
+          } else {
+            done(new Error(`Native extraction did not create expected directory: ${config.extractedName}`));
+            return;
+          }
 
-          // Extract with native tool
-          console.log(isWindows ? '    Extracting with 7-Zip...' : '    Extracting with native tar...');
-          config.nativeExtract(archivePath, TMP_DIR, (err) => {
-            if (err) return done(err);
+          // Extract with xz-compat + tar-iterator
+          console.log('    Extracting with xz-compat + tar-iterator...');
+          const readStream = fs.createReadStream(archivePath);
+          const xzDecoder = createXZDecoder();
 
-            // Find and rename the extracted directory
-            const extractedDir = path.join(TMP_DIR, config.extractedName);
-            if (fs.existsSync(extractedDir)) {
-              fs.renameSync(extractedDir, nativeExtractDir);
-            } else {
-              done(new Error(`Native extraction did not create expected directory: ${config.extractedName}`));
-              return;
+          let dataCount = 0;
+          let totalBytes = 0;
+          xzDecoder.on('data', (chunk) => {
+            dataCount++;
+            totalBytes += chunk.length;
+            if (dataCount === 1) {
+              console.log(`    First XZ output chunk: ${chunk.length} bytes`);
+              console.log(`    First 32 bytes (hex): ${chunk.slice(0, 32).toString('hex')}`);
+              console.log(`    First 100 chars: ${chunk.slice(0, 100).toString('utf8').replace(/\n/g, '\\n')}`);
             }
-
-            // Extract with xz-compat + tar-iterator
-            console.log('    Extracting with xz-compat + tar-iterator...');
-            const readStream = fs.createReadStream(archivePath);
-            const xzDecoder = createXZDecoder();
-
-            let dataCount = 0;
-            let totalBytes = 0;
-            xzDecoder.on('data', (chunk) => {
-              dataCount++;
-              totalBytes += chunk.length;
-              if (dataCount === 1) {
-                console.log(`    First XZ output chunk: ${chunk.length} bytes`);
-                console.log(`    First 32 bytes (hex): ${chunk.slice(0, 32).toString('hex')}`);
-                console.log(`    First 100 chars: ${chunk.slice(0, 100).toString('utf8').replace(/\n/g, '\\n')}`);
-              }
-              if (dataCount % 100 === 0) {
-                console.log(`    XZ output chunks: ${dataCount}, total bytes: ${totalBytes}`);
-              }
-            });
-
-            xzDecoder.on('error', (err) => {
-              console.error('    XZ decoder error:', err);
-              done(new Error(`XZ decoder error: ${err.message}`));
-            });
-
-            const tarStream = new TarIterator(xzDecoder);
-
-            let entryCount = 0;
-
-            tarStream.forEach(
-              (entry, callback) => {
-                entry.create(xzCompatExtractDir, {}, callback);
-                entryCount++;
-                if (entryCount % 500 === 0) {
-                  console.log(`      Progress: ${entryCount} entries`);
-                }
-              },
-              { callbacks: true, concurrency: 1 },
-              (err) => {
-                if (err) return done(new Error(`Tar iterator error: ${err.message}`));
-                console.log(`    Both extractions complete (${entryCount} entries)`);
-                done();
-              }
-            );
-
-            // Pipe: tar.xz file -> xz decoder -> tar iterator
-            readStream.pipe(xzDecoder);
+            if (dataCount % 100 === 0) {
+              console.log(`    XZ output chunks: ${dataCount}, total bytes: ${totalBytes}`);
+            }
           });
-        };
 
-        if (config.download) {
-          downloadFixture(config.download, (err) => afterDownload(err));
-        } else {
-          afterDownload();
-        }
-      });
+          xzDecoder.on('error', (err) => {
+            console.error('    XZ decoder error:', err);
+            done(new Error(`XZ decoder error: ${err.message}`));
+          });
+
+          const tarStream = new TarIterator(xzDecoder);
+
+          let entryCount = 0;
+
+          tarStream.forEach(
+            (entry, callback) => {
+              entry.create(xzCompatExtractDir, {}, callback);
+              entryCount++;
+              if (entryCount % 500 === 0) {
+                console.log(`      Progress: ${entryCount} entries`);
+              }
+            },
+            { callbacks: true, concurrency: 1 },
+            (err) => {
+              if (err) return done(new Error(`Tar iterator error: ${err.message}`));
+              console.log(`    Both extractions complete (${entryCount} entries)`);
+              done();
+            }
+          );
+
+          // Pipe: tar.xz file -> xz decoder -> tar iterator
+          readStream.pipe(xzDecoder);
+        });
+      };
+
+      if (config.download) {
+        downloadFixture(config.download, (err) => afterDownload(err));
+      } else {
+        afterDownload();
+      }
     });
   });
 
-  it('should produce identical extraction results', function (done) {
-    if (!toolAvailable) {
-      this.skip();
-      return;
-    }
-
+  it('should produce identical extraction results', (done) => {
     // tar-iterator preserves the full path including top-level directory,
     // while native tar extracts to that directory (which we rename).
     // So we compare: nativeExtractDir/* vs xzCompatExtractDir/extractedName/*

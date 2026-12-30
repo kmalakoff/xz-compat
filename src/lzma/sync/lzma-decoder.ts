@@ -27,7 +27,7 @@ import {
   stateUpdateRep,
   stateUpdateShortRep,
 } from '../types.ts';
-import { BitTreeDecoder, RangeDecoder, reverseDecodeFromArray } from './RangeDecoder.ts';
+import { BitTreeDecoder, RangeDecoder, reverseDecodeFromArray } from './range-decoder.ts';
 
 /**
  * Length decoder for match/rep lengths

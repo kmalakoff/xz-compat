@@ -8,7 +8,7 @@
 
 import { bufferFrom } from 'extract-base-iterator';
 import type { Transform } from 'stream';
-import createBufferingDecoder from '../../utils/createBufferingDecoder.ts';
+import createBufferingDecoder from '../../utils/create-buffering-decoder.ts';
 
 // IA64 branch instruction slot mask
 // Each bundle has a 5-bit template and 3 x 41-bit instruction slots

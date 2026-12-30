@@ -10,7 +10,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { createXZDecoder, decodeXZ } from 'xz-compat';
-import { describeBothDecoderPaths } from '../lib/decoderPaths.ts';
+import { describeBothDecoderPaths } from '../lib/decoder-paths.ts';
 import { ensureXZTestData, getXZCacheDir } from '../lib/download.ts';
 
 const TEST_FILES_DIR = path.join(getXZCacheDir(), 'tests', 'files');

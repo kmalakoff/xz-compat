@@ -6,9 +6,9 @@
  */
 
 import { allocBufferUnsafe, type BufferLike, bufferConcat, bufferFrom, canAllocateBufferSize } from 'extract-base-iterator';
-import { parseLzma2ChunkHeader } from '../lib/Lzma2ChunkParser.ts';
+import { parseLzma2ChunkHeader } from '../lib/lzma2-chunk-parser.ts';
 import { type OutputSink, parseLzma2DictionarySize } from '../types.ts';
-import { LzmaDecoder } from './LzmaDecoder.ts';
+import { LzmaDecoder } from './lzma-decoder.ts';
 
 /**
  * Read multiple bytes from BufferLike into a Buffer

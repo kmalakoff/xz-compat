@@ -10,7 +10,7 @@ import path from 'path';
 import url from 'url';
 import { createXZDecoder, decodeXZ } from 'xz-compat';
 import { bufferAlloc } from '../../lib/compat.ts';
-import { describeBothDecoderPaths } from '../../lib/decoderPaths.ts';
+import { describeBothDecoderPaths } from '../../lib/decoder-paths.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const FIXTURES = path.join(__dirname, '..', '..', 'fixtures');

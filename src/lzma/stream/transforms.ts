@@ -18,8 +18,8 @@
  */
 
 import { allocBufferUnsafe, Transform } from 'extract-base-iterator';
-import { hasCompleteChunk } from '../lib/Lzma2ChunkParser.ts';
-import { LzmaDecoder } from '../sync/LzmaDecoder.ts';
+import { hasCompleteChunk } from '../lib/lzma2-chunk-parser.ts';
+import { LzmaDecoder } from '../sync/lzma-decoder.ts';
 import { parseLzma2DictionarySize } from '../types.ts';
 
 /**

@@ -1,10 +1,10 @@
 // Filter implementations for XZ/LZMA
 
-export * from './bcj/Bcj.ts';
-export * from './bcj/BcjArm.ts';
-export * from './bcj/BcjArm64.ts';
-export * from './bcj/BcjArmt.ts';
-export * from './bcj/BcjIa64.ts';
-export * from './bcj/BcjPpc.ts';
-export * from './bcj/BcjSparc.ts';
-export * from './delta/Delta.ts';
+export * from './bcj/bcj.ts';
+export * from './bcj/bcj-arm.ts';
+export * from './bcj/bcj-arm64.ts';
+export * from './bcj/bcj-armt.ts';
+export * from './bcj/bcj-ia64.ts';
+export * from './bcj/bcj-ppc.ts';
+export * from './bcj/bcj-sparc.ts';
+export * from './delta/delta.ts';

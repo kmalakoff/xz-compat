@@ -7,7 +7,7 @@
 
 import { bufferFrom } from 'extract-base-iterator';
 import type { Transform } from 'stream';
-import createBufferingDecoder from '../../utils/createBufferingDecoder.ts';
+import createBufferingDecoder from '../../utils/create-buffering-decoder.ts';
 
 /**
  * Decode ARM64 BCJ filtered data

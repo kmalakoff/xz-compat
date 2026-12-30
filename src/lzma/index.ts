@@ -13,6 +13,6 @@
 
 // Streaming decoders (Transform streams)
 export { createLzma2Decoder, createLzmaDecoder } from './stream/transforms.ts';
-export { decodeLzma2 } from './sync/Lzma2Decoder.ts';
 // Synchronous decoders (for Buffer input)
-export { decodeLzma } from './sync/LzmaDecoder.ts';
+export { decodeLzma } from './sync/lzma-decoder.ts';
+export { decodeLzma2 } from './sync/lzma2-decoder.ts';

@@ -29,8 +29,8 @@
  */
 
 import type { BufferLike } from 'extract-base-iterator';
-import { decodeLzma2 } from './lzma/sync/Lzma2Decoder.ts';
-import { decodeLzma } from './lzma/sync/LzmaDecoder.ts';
+import { decodeLzma } from './lzma/sync/lzma-decoder.ts';
+import { decodeLzma2 } from './lzma/sync/lzma2-decoder.ts';
 import { tryLoadNative } from './native.ts';
 
 /** Callback for async decode operations: (error, result) => void */

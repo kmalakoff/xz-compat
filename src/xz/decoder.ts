@@ -21,14 +21,14 @@
 
 import { allocBuffer, type BufferLike, BufferList, Transform } from 'extract-base-iterator';
 import type { Transform as TransformType } from 'stream';
-import { decodeBcj } from '../filters/bcj/Bcj.ts';
-import { decodeBcjArm } from '../filters/bcj/BcjArm.ts';
-import { decodeBcjArm64 } from '../filters/bcj/BcjArm64.ts';
-import { decodeBcjArmt } from '../filters/bcj/BcjArmt.ts';
-import { decodeBcjIa64 } from '../filters/bcj/BcjIa64.ts';
-import { decodeBcjPpc } from '../filters/bcj/BcjPpc.ts';
-import { decodeBcjSparc } from '../filters/bcj/BcjSparc.ts';
-import { decodeDelta } from '../filters/delta/Delta.ts';
+import { decodeBcj } from '../filters/bcj/bcj.ts';
+import { decodeBcjArm } from '../filters/bcj/bcj-arm.ts';
+import { decodeBcjArm64 } from '../filters/bcj/bcj-arm64.ts';
+import { decodeBcjArmt } from '../filters/bcj/bcj-armt.ts';
+import { decodeBcjIa64 } from '../filters/bcj/bcj-ia64.ts';
+import { decodeBcjPpc } from '../filters/bcj/bcj-ppc.ts';
+import { decodeBcjSparc } from '../filters/bcj/bcj-sparc.ts';
+import { decodeDelta } from '../filters/delta/delta.ts';
 import { decodeLzma2 } from '../lzma/index.ts';
 import { tryLoadNative } from '../native.ts';
 import type { DecodeCallback } from '../sevenz.ts';
@@ -566,19 +566,6 @@ export function createXZDecoder(): TransformType {
 
     flush(callback: (error?: Error | null) => void) {
       const input: BufferLike = bufferList;
-
-      // One-time binding for buffer access (avoids repeated Buffer.isBuffer checks)
-      const getByte = Buffer.isBuffer(input) ? (offset: number) => input[offset] : (offset: number) => input.readByte(offset);
-
-      const _getUInt32LE = Buffer.isBuffer(input) ? (offset: number) => (offset < 0 || offset + 4 > input.length ? null : input.readUInt32LE(offset)) : (offset: number) => input.readUInt32LEAt(offset);
-
-      const _equals = (offset: number, expected: number[]): boolean => {
-        if (offset + expected.length > input.length) return false;
-        for (let i = 0; i < expected.length; i++) {
-          if (getByte(offset + i) !== expected[i]) return false;
-        }
-        return true;
-      };
 
       let blockRecords: BlockRecord[];
       try {

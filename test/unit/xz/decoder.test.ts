@@ -9,7 +9,7 @@ import path from 'path';
 import url from 'url';
 import { createXZDecoder, decodeXZ, getXZInfo } from 'xz-compat';
 import { bufferAlloc, bufferFrom } from '../../lib/compat.ts';
-import { describeBothDecoderPaths } from '../../lib/decoderPaths.ts';
+import { describeBothDecoderPaths } from '../../lib/decoder-paths.ts';
 
 const __dirname = path.dirname(typeof __filename !== 'undefined' ? __filename : url.fileURLToPath(import.meta.url));
 const FIXTURES = path.join(__dirname, '..', '..', 'fixtures');
@@ -135,17 +135,12 @@ describeBothDecoderPaths('XZ decoder', () => {
     }
   });
 
-  // Compared with `xz --list --robot` where xz is installed
+  // Compared with `xz --list --robot`; xz must be installed
   describe('getXZInfo', () => {
     const files = ['concat-hello-empty.xz', 'concat-hello-padded-world.xz', 'concat-hello-space-world.xz', 'concat-hello-world.xz', 'test.tar.xz', 'test-cross-platform.tar.xz'];
     function xzRobot(file: string) {
       if (typeof execFileSync !== 'function') return null; // child_process.execFileSync needs Node 0.12+
-      let out: string;
-      try {
-        out = execFileSync('xz', ['--list', '--robot', file], { encoding: 'utf8' });
-      } catch (_err) {
-        return null;
-      }
+      const out = execFileSync('xz', ['--list', '--robot', file], { encoding: 'utf8' });
       const totals = out
         .split('\n')
         .filter((l) => l.indexOf('totals') === 0)[0]
